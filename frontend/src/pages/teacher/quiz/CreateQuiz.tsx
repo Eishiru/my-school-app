@@ -63,24 +63,16 @@ function expandQuestionText(element: HTMLTextAreaElement | null): void {
 
 type CreateQuizForm = {
   subject: string;
-
   title: string;
   description: string;
   activity_mode: "INDIVIDUAL" | "GROUP";
-
   open_time: string;
   close_time: string;
-
   time_limit: number;
-
   semester: Semester;
-
   passing_score: number;
-
   status: QuizStatus;
-
   grade_type: "WRITTEN_WORK" | "PERFORMANCE_TASK" | "FINAL_EXAM";
-
   show_correct_answers: boolean;
   shuffle_questions: boolean;
   allow_multiple_attempts: boolean;
@@ -165,34 +157,19 @@ export default function CreateQuiz() {
   const [formData, setFormData] =
     useState<CreateQuizForm>({
       subject: "",
-
       title: "",
       description: "",
       activity_mode: "INDIVIDUAL",
       grade_type: "WRITTEN_WORK",
-
       open_time: "",
       close_time: "",
-
       time_limit: 60,
-
-      semester:
-        "SEMESTER_1",
-
+      semester: "SEMESTER_1",
       passing_score: 1,
-
-      status:
-        "SCHEDULED",
-
-
-      show_correct_answers:
-        false,
-
-      shuffle_questions:
-        false,
-
-      allow_multiple_attempts:
-        false,
+      status: "SCHEDULED",
+      show_correct_answers: false,
+      shuffle_questions: false,
+      allow_multiple_attempts: false,
     });
 
   const requiresSchedule = !["DRAFT", "OPEN"].includes(formData.status);
@@ -444,7 +421,7 @@ export default function CreateQuiz() {
   return (
     <div ref={workspaceRef} className="quiz-workspace">
       <style>{`
-        .quiz-workspace { width: 100%; max-width: 1600px; margin: 0 auto; padding: 16px; color: #334155; }
+        .quiz-workspace { width: 100%; max-width: 1600px; margin: 0 auto; padding: 5px; color: #334155; }
         .quiz-workspace, .quiz-workspace * { box-sizing: border-box; }
         .quiz-workspace .quiz-heading { flex: 0 0 auto; margin-bottom: 8px; }
         .quiz-workspace .quiz-heading h1 { font-size: 24px; line-height: 1.2; margin-top: 4px; }
@@ -556,10 +533,6 @@ export default function CreateQuiz() {
         }
       `}</style>
       <div className="quiz-heading">
-        <div className="text-[11px] font-black uppercase tracking-[0.2em] text-slate-500">
-          Teacher
-        </div>
-
         <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-900">
           Create New Activity
         </h1>

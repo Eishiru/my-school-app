@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, Code2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import type {
   Semester,
@@ -9,6 +10,7 @@ import type {
 import {
   useSemesterGrades,
   useSaveSemesterGrade,
+  useSaveBulkSemesterGrades,
   useDeleteSemesterGrade,
   useApplySemesterWeights,
   useTeacherSubject,
@@ -139,7 +141,9 @@ export default function SubjectSemesterGrades() {
   /*
    * Mutations
    */
+  const queryClient = useQueryClient();
   const saveMutation = useSaveSemesterGrade();
+  const bulkSaveMutation = useSaveBulkSemesterGrades();
   const deleteMutation = useDeleteSemesterGrade();
   const applyWeightsMutation = useApplySemesterWeights();
   const createQuizMutation = useCreateTeacherQuiz();
@@ -189,7 +193,15 @@ export default function SubjectSemesterGrades() {
       (q) => !q.semester || q.semester === currentSemester
     );
 
-    return semesterQuizzes.map((q) => {
+    // Deduplicate by quiz id to prevent any duplicated columns in the matrix
+    const seenIds = new Set<number>();
+    const uniqueQuizzes = semesterQuizzes.filter((q) => {
+      if (seenIds.has(q.id)) return false;
+      seenIds.add(q.id);
+      return true;
+    });
+
+    return uniqueQuizzes.map((q) => {
       let kind: ActivityCategory = "WRITTEN_WORK";
       if (
         q.grade_type === "WRITTEN_WORK" ||
@@ -492,26 +504,14 @@ export default function SubjectSemesterGrades() {
    */
   const handleSaveRow = async (row: StudentRowData) => {
     setSavingStudentId(row.student_id);
-    const payload = {
-      gradeId: row.grade_record_id,
-      student: row.student_id,
-      SubjectOffering: subjectId,
-      semester: currentSemester,
-      written_work_score: row.written_work_score,
-      written_work_total: row.written_work_total,
-      performance_task_score: row.performance_task_score,
-      performance_task_total: row.performance_task_total,
-      semester_assessment_score: row.final_exam_score,
-      semester_assessment_total: row.final_exam_total,
-      ww_weight: percentToDecimal(weights.ww_weight),
-      pt_weight: percentToDecimal(weights.pt_weight),
-      sa_weight: percentToDecimal(weights.sa_weight),
-      remarks: row.remarks || "",
-    };
-
     const studentDraft = draftGrades[row.student_id];
+    if (!studentDraft) {
+      setSavingStudentId(null);
+      return;
+    }
+
     const activityUpdates: BatchRecordQuizScoreItem[] = [];
-    if (studentDraft?.activity_scores) {
+    if (studentDraft.activity_scores) {
       for (const [actIdStr, val] of Object.entries(studentDraft.activity_scores)) {
         activityUpdates.push({
           quiz_id: Number(actIdStr),
@@ -521,21 +521,67 @@ export default function SubjectSemesterGrades() {
       }
     }
 
+    const hasManualSummaryOrRemarks = (
+      studentDraft.written_work_score !== undefined ||
+      studentDraft.written_work_total !== undefined ||
+      studentDraft.performance_task_score !== undefined ||
+      studentDraft.performance_task_total !== undefined ||
+      studentDraft.final_exam_score !== undefined ||
+      studentDraft.final_exam_total !== undefined ||
+      studentDraft.remarks !== undefined
+    );
+
     try {
+      // 1. If activity scores were edited, send ONLY those specific quiz scores
       if (activityUpdates.length > 0) {
         await batchRecordMutation.mutateAsync({ updates: activityUpdates });
+        // Optimistically update attempts map in cache
+        queryClient.setQueryData<Record<number, Record<number, number | null>>>(
+          ["teacher", "quizzes", "attempts-map", subjectId],
+          (old) => {
+            const next = { ...(old || {}) };
+            for (const upd of activityUpdates) {
+              if (!next[upd.student_id]) next[upd.student_id] = {};
+              next[upd.student_id] = {
+                ...next[upd.student_id],
+                [upd.quiz_id]: upd.score,
+              };
+            }
+            return next;
+          }
+        );
       }
-      await saveMutation.mutateAsync(payload);
-      // Immediately refetch queries so UI updates instantly without delay
-      await Promise.all([
-        refetchGrades(),
-        refetchAttempts(),
-      ]);
+
+      // 2. ONLY if summary totals or remarks were explicitly edited, send semester grade update
+      if (hasManualSummaryOrRemarks) {
+        const payload: SaveSemesterGradePayload = {
+          gradeId: row.grade_record_id,
+          student: row.student_id,
+          SubjectOffering: subjectId,
+          semester: currentSemester,
+          written_work_score: row.written_work_score,
+          written_work_total: row.written_work_total,
+          performance_task_score: row.performance_task_score,
+          performance_task_total: row.performance_task_total,
+          semester_assessment_score: row.final_exam_score,
+          semester_assessment_total: row.final_exam_total,
+          ww_weight: percentToDecimal(weights.ww_weight),
+          pt_weight: percentToDecimal(weights.pt_weight),
+          sa_weight: percentToDecimal(weights.sa_weight),
+          remarks: row.remarks || "",
+        };
+        await saveMutation.mutateAsync(payload);
+      }
+      
       setDraftGrades((prev) => {
         const next = { ...prev };
         delete next[row.student_id];
         return next;
       });
+
+      // Background sync quiz attempts without blocking UI
+      refetchAttempts().catch(() => {});
+
       toast({
         title: "Grade Saved",
         description: `Scores for ${row.student_name} have been updated.`,
@@ -561,11 +607,15 @@ export default function SubjectSemesterGrades() {
 
     setIsSavingAll(true);
     try {
-      // 1. Gather all activity score updates across students
+      // 1. Gather all activity score updates and manual summary updates across students
       const allActivityUpdates: BatchRecordQuizScoreItem[] = [];
+      const summaryPayloads: SaveSemesterGradePayload[] = [];
+
       for (const row of modifiedRows) {
         const draft = draftGrades[row.student_id];
-        if (draft?.activity_scores) {
+        if (!draft) continue;
+
+        if (draft.activity_scores) {
           for (const [actIdStr, val] of Object.entries(draft.activity_scores)) {
             allActivityUpdates.push({
               quiz_id: Number(actIdStr),
@@ -574,39 +624,68 @@ export default function SubjectSemesterGrades() {
             });
           }
         }
+
+        const hasManualSummaryOrRemarks = (
+          draft.written_work_score !== undefined ||
+          draft.written_work_total !== undefined ||
+          draft.performance_task_score !== undefined ||
+          draft.performance_task_total !== undefined ||
+          draft.final_exam_score !== undefined ||
+          draft.final_exam_total !== undefined ||
+          draft.remarks !== undefined
+        );
+
+        if (hasManualSummaryOrRemarks) {
+          summaryPayloads.push({
+            gradeId: row.grade_record_id,
+            student: row.student_id,
+            SubjectOffering: subjectId,
+            semester: currentSemester,
+            written_work_score: row.written_work_score,
+            written_work_total: row.written_work_total,
+            performance_task_score: row.performance_task_score,
+            performance_task_total: row.performance_task_total,
+            semester_assessment_score: row.final_exam_score,
+            semester_assessment_total: row.final_exam_total,
+            ww_weight: percentToDecimal(weights.ww_weight),
+            pt_weight: percentToDecimal(weights.pt_weight),
+            sa_weight: percentToDecimal(weights.sa_weight),
+            remarks: row.remarks || "",
+          });
+        }
       }
 
+      // 2. If activity scores were modified, send ONLY those specific updates in 1 single call
       if (allActivityUpdates.length > 0) {
         await batchRecordMutation.mutateAsync({ updates: allActivityUpdates });
+        // Optimistically update attempts map in cache
+        queryClient.setQueryData<Record<number, Record<number, number | null>>>(
+          ["teacher", "quizzes", "attempts-map", subjectId],
+          (old) => {
+            const next = { ...(old || {}) };
+            for (const upd of allActivityUpdates) {
+              if (!next[upd.student_id]) next[upd.student_id] = {};
+              next[upd.student_id] = {
+                ...next[upd.student_id],
+                [upd.quiz_id]: upd.score,
+              };
+            }
+            return next;
+          }
+        );
       }
 
-      // 2. Save semester grades for each modified student
-      for (const row of modifiedRows) {
-        const payload: SaveSemesterGradePayload = {
-          gradeId: row.grade_record_id,
-          student: row.student_id,
-          SubjectOffering: subjectId,
-          semester: currentSemester,
-          written_work_score: row.written_work_score,
-          written_work_total: row.written_work_total,
-          performance_task_score: row.performance_task_score,
-          performance_task_total: row.performance_task_total,
-          semester_assessment_score: row.final_exam_score,
-          semester_assessment_total: row.final_exam_total,
-          ww_weight: percentToDecimal(weights.ww_weight),
-          pt_weight: percentToDecimal(weights.pt_weight),
-          sa_weight: percentToDecimal(weights.sa_weight),
-          remarks: row.remarks || "",
-        };
-        await saveMutation.mutateAsync(payload);
+      // 3. ONLY if manual summary totals or remarks were explicitly edited, send bulk semester grade update
+      if (summaryPayloads.length > 0) {
+        await bulkSaveMutation.mutateAsync({ grades: summaryPayloads });
       }
 
       setDraftGrades({});
       setIsEditing(false);
-      await Promise.all([
-        refetchGrades(),
-        refetchAttempts(),
-      ]);
+
+      // Background sync quiz attempts without blocking UI
+      refetchAttempts().catch(() => {});
+
       toast({
         title: "All Grades Saved",
         description: "All modified grades have been recorded successfully.",
@@ -645,28 +724,40 @@ export default function SubjectSemesterGrades() {
     description: string;
     semester: Semester;
   }) => {
-    await createQuizMutation.mutateAsync({
-      SubjectOffering: subjectId,
-      title: data.title,
-      grade_type: data.grade_type,
-      total_points: data.total_points,
-      description: data.description,
-      semester: data.semester,
-      open_time: new Date().toISOString(),
-      close_time: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-      time_limit: 60,
-      passing_score: Math.round(data.total_points * 0.6),
-      status: "CLOSED",
-      show_correct_answers: false,
-      shuffle_questions: false,
-      allow_multiple_attempts: false,
-    });
-    // Immediately refetch quizzes so the new column shows instantly without waiting or refreshing
-    await refetchQuizzes();
-    toast({
-      title: "Activity Added",
-      description: `"${data.title}" was created and added to your gradebook columns.`,
-    });
+    setShowAddActivityModal(false);
+    try {
+      await createQuizMutation.mutateAsync({
+        SubjectOffering: subjectId,
+        title: data.title,
+        grade_type: data.grade_type,
+        total_points: data.total_points,
+        description: data.description,
+        semester: data.semester,
+        open_time: new Date().toISOString(),
+        close_time: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+        time_limit: 60,
+        passing_score: Math.round(data.total_points * 0.6),
+        status: "CLOSED",
+        show_correct_answers: false,
+        shuffle_questions: false,
+        allow_multiple_attempts: false,
+      });
+
+      // Immediately refetch quizzes so the new column shows in the matrix
+      await refetchQuizzes();
+
+      toast({
+        title: "Activity Added",
+        description: `"${data.title}" was created and added to your gradebook columns.`,
+      });
+    } catch (err) {
+      console.error("Failed to create activity:", err);
+      toast({
+        title: "Failed to Add Activity",
+        description: err instanceof Error ? err.message : "An error occurred.",
+        variant: "destructive",
+      });
+    }
   };
 
   /*
@@ -725,6 +816,24 @@ export default function SubjectSemesterGrades() {
             }
             return next;
           });
+
+          // Optimistically remove scores for this activity from cache
+          queryClient.setQueryData<Record<number, Record<number, number | null>>>(
+            ["teacher", "quizzes", "attempts-map", subjectId],
+            (old) => {
+              if (!old) return old;
+              const next = { ...old };
+              for (const sId of Object.keys(next)) {
+                const numId = Number(sId);
+                if (next[numId]?.[activityId] !== undefined) {
+                  const updatedStudentMap = { ...next[numId] };
+                  delete updatedStudentMap[activityId];
+                  next[numId] = updatedStudentMap;
+                }
+              }
+              return next;
+            }
+          );
 
           toast({
             title: "Activity Deleted",

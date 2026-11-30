@@ -11,6 +11,7 @@ import {
   Plus,
   Pencil,
   Check,
+  Loader2,
 } from "lucide-react";
 import type {
   StudentRowData,
@@ -106,7 +107,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
     );
   }
 
-  if (isError) {
+  if (isError && students.length === 0) {
     return (
       <div className="bg-rose-50 border border-rose-200 rounded-2xl p-12 text-center shadow-sm">
         <div className="flex items-center justify-center gap-2 text-rose-600 font-bold mb-1">
@@ -131,7 +132,32 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+    <div className="relative bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+      {/* Saving All Loading Overlay */}
+      {isSavingAll && (
+        <div className="absolute inset-0 bg-white/80 backdrop-blur-[1px] z-50 flex flex-col items-center justify-center gap-3">
+          <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin shadow-md" />
+          <div className="text-center">
+            <p className="text-sm font-bold text-slate-800">
+              Saving all grades to gradebook...
+            </p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Please wait while changes are being recorded.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Non-destructive background fetch error notice */}
+      {isError && (
+        <div className="flex items-center justify-between px-4 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Could not refresh background data from server ({errorMessage || "Network issue"}). Preserving your current gradebook view.</span>
+          </div>
+        </div>
+      )}
+
       {/* Component Section Switcher - Unified Executive Control */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b border-slate-200 bg-slate-50/60">
         <div className="inline-flex items-center p-1 rounded-xl bg-slate-200/70 border border-slate-200 gap-1">
@@ -589,8 +615,16 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                 >
                   {/* Sticky Student Column */}
                   <td className="py-2.5 px-4 sticky left-0 bg-white z-10 border-r border-slate-200 shadow-[2px_0_5px_rgba(0,0,0,0.02)]">
-                    <div className="font-bold text-slate-900 truncate max-w-56">
-                      {row.student_name}
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="font-bold text-slate-900 truncate max-w-52">
+                        {row.student_name}
+                      </div>
+                      {saving && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-full shrink-0 animate-pulse">
+                          <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                          Saving...
+                        </span>
+                      )}
                     </div>
                     <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                       {row.school_id || "—"}
@@ -608,7 +642,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                           <InlineScoreCell
                             score={row.activity_scores[act.id]}
                             maxPoints={act.total_points}
-                            readOnly={!isEditing}
+                            readOnly={!isEditing || saving || isSavingAll}
                             isModified={row.isModified}
                             onChange={(val) =>
                               onActivityScoreChange(
@@ -635,6 +669,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                             <input
                               type="number"
                               min={0}
+                              disabled={saving || isSavingAll}
                               value={row.written_work_score ?? ""}
                               onChange={(e) =>
                                 onSummaryScoreChange(
@@ -646,13 +681,14 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                                     : Number(e.target.value)
                                 )
                               }
-                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold"
+                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold disabled:bg-slate-50 disabled:text-slate-400"
                               placeholder="0"
                             />
                             <span className="text-slate-400">/</span>
                             <input
                               type="number"
                               min={1}
+                              disabled={saving || isSavingAll}
                               value={row.written_work_total}
                               onChange={(e) =>
                                 onSummaryScoreChange(
@@ -662,7 +698,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                                   Number(e.target.value) || 100
                                 )
                               }
-                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold"
+                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold disabled:bg-slate-50 disabled:text-slate-400"
                             />
                           </div>
                         ) : (
@@ -700,7 +736,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                           <InlineScoreCell
                             score={row.activity_scores[act.id]}
                             maxPoints={act.total_points}
-                            readOnly={!isEditing}
+                            readOnly={!isEditing || saving || isSavingAll}
                             isModified={row.isModified}
                             onChange={(val) =>
                               onActivityScoreChange(
@@ -727,6 +763,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                             <input
                               type="number"
                               min={0}
+                              disabled={saving || isSavingAll}
                               value={row.performance_task_score ?? ""}
                               onChange={(e) =>
                                 onSummaryScoreChange(
@@ -738,13 +775,14 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                                     : Number(e.target.value)
                                 )
                               }
-                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold"
+                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold disabled:bg-slate-50 disabled:text-slate-400"
                               placeholder="0"
                             />
                             <span className="text-slate-400">/</span>
                             <input
                               type="number"
                               min={1}
+                              disabled={saving || isSavingAll}
                               value={row.performance_task_total}
                               onChange={(e) =>
                                 onSummaryScoreChange(
@@ -754,7 +792,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                                   Number(e.target.value) || 100
                                 )
                               }
-                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold"
+                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold disabled:bg-slate-50 disabled:text-slate-400"
                             />
                           </div>
                         ) : (
@@ -792,7 +830,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                           <InlineScoreCell
                             score={row.activity_scores[act.id]}
                             maxPoints={act.total_points}
-                            readOnly={!isEditing}
+                            readOnly={!isEditing || saving || isSavingAll}
                             isModified={row.isModified}
                             onChange={(val) =>
                               onActivityScoreChange(
@@ -819,6 +857,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                             <input
                               type="number"
                               min={0}
+                              disabled={saving || isSavingAll}
                               value={row.final_exam_score ?? ""}
                               onChange={(e) =>
                                 onSummaryScoreChange(
@@ -830,13 +869,14 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                                     : Number(e.target.value)
                                 )
                               }
-                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold"
+                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold disabled:bg-slate-50 disabled:text-slate-400"
                               placeholder="0"
                             />
                             <span className="text-slate-400">/</span>
                             <input
                               type="number"
                               min={1}
+                              disabled={saving || isSavingAll}
                               value={row.final_exam_total}
                               onChange={(e) =>
                                 onSummaryScoreChange(
@@ -846,7 +886,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                                   Number(e.target.value) || 100
                                 )
                               }
-                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold"
+                              className="w-12 px-1 py-0.5 text-center text-xs bg-white border border-slate-200 rounded font-semibold disabled:bg-slate-50 disabled:text-slate-400"
                             />
                           </div>
                         ) : (
@@ -898,11 +938,12 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                       <input
                         type="text"
                         value={row.remarks || ""}
+                        disabled={saving || isSavingAll}
                         onChange={(e) =>
                           onRemarksChange(row.student_id, e.target.value)
                         }
                         placeholder="Add remark..."
-                        className="w-full px-2 py-1 text-xs bg-white border border-slate-200 rounded focus:outline-none focus:border-indigo-500 text-slate-700"
+                        className="w-full px-2 py-1 text-xs bg-white border border-slate-200 rounded focus:outline-none focus:border-indigo-500 text-slate-700 disabled:bg-slate-50 disabled:text-slate-400"
                       />
                     ) : (
                       <div className="truncate max-w-44 text-slate-700 font-medium text-xs">
@@ -923,7 +964,7 @@ export const ActivityGradingTable: React.FC<ActivityGradingTableProps> = ({
                           <button
                             type="button"
                             onClick={() => onSaveRow(row)}
-                            disabled={!row.isModified || saving}
+                            disabled={!row.isModified || saving || isSavingAll}
                             title={
                               row.isModified ? "Save changes" : "No unsaved changes"
                             }

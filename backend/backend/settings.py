@@ -138,11 +138,14 @@ WSGI_APPLICATION = 'backend.wsgi.application'
 import dj_database_url
 DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
 if DATABASE_URL:
-    db_conn_max_age = int(os.getenv('DJANGO_DB_CONN_MAX_AGE', '60'))
+    # With PgBouncer / Supabase transaction pooler, conn_max_age MUST be 0.
+    # Reusing connections across requests when an error or transaction abort occurs
+    # poisons the connection and cascades 500 errors to all subsequent requests.
+    db_conn_max_age = int(os.getenv('DJANGO_DB_CONN_MAX_AGE', '0'))
     DATABASES = {'default': dj_database_url.parse(DATABASE_URL, conn_max_age=db_conn_max_age,
         ssl_require=os.getenv('DATABASE_SSL_REQUIRED', 'true').lower() == 'true')}
     DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
-    DATABASES['default']['CONN_HEALTH_CHECKS'] = True
+    DATABASES['default']['CONN_HEALTH_CHECKS'] = False
     # Supabase transaction pooler compatibility with psycopg 3.
     if DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql':
         DATABASES['default'].setdefault('OPTIONS', {})['prepare_threshold'] = None
@@ -233,3 +236,28 @@ if os.getenv('AWS_STORAGE_BUCKET_NAME'):
     STORAGES['default'] = {'BACKEND': 'storages.backends.s3.S3Storage'}
 elif os.getenv('VERCEL'):
     raise ImproperlyConfigured('Configure S3-compatible media storage on Vercel; local uploads are not persistent.')
+
+# Logging configuration: Always print unhandled errors and request exceptions to console
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '[{asctime}] {levelname} {name}: {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose',
+        },
+    },
+    'loggers': {
+        'django.request': {
+            'handlers': ['console'],
+            'level': 'ERROR',
+            'propagate': False,
+        },
+    },
+}

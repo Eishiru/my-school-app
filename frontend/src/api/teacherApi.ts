@@ -1,5 +1,5 @@
 import { authFetch } from "./apiClient";
-import type { AdvisoryStudent, ApplySemesterWeightsPayload, BatchRecordQuizScoresPayload, BatchRecordQuizScoresResponse, CreateQuizPayload, CreateQuizQuestionPayload, CreateQuizResponse, DeleteQuizQuestionPayload, DeleteSemesterGradePayload, DeleteSubjectFilePayload, DeleteTeacherQuizPayload, GradeAnswerPayload, QuizItemAnalysisData, RecentQuizGrade, SaveSemesterGradePayload, Semester, SemesterGrade, SemesterSummaryRow, StudentDetail, StudentSubmission, TeacherAdvisoryDetail, TeacherPendingGradingTask, TeacherQuiz, TeacherQuizActivity, TeacherQuizQuestion, TeacherSemesterGrade, TeacherSubjectFile, TeacherSubjectOffering, TeacherSubjectStudent, TeacherSubjectSubmissionDetail, UpdateQuizQuestionPayload, UpdateQuizStatusPayload, UpdateQuizTimesPayload, UploadSubjectFilePayload } from "../types/teacherTypes";
+import type { AdvisoryStudent, ApplySemesterWeightsPayload, BatchRecordQuizScoresPayload, BatchRecordQuizScoresResponse, CreateQuizPayload, CreateQuizQuestionPayload, CreateQuizResponse, DeleteQuizQuestionPayload, DeleteSemesterGradePayload, DeleteSubjectFilePayload, DeleteTeacherQuizPayload, GradeAnswerPayload, QuizItemAnalysisData, RecentQuizGrade, SaveBulkSemesterGradesPayload, SaveSemesterGradePayload, Semester, SemesterGrade, SemesterSummaryRow, StudentDetail, StudentSubmission, TeacherAdvisoryDetail, TeacherPendingGradingTask, TeacherQuiz, TeacherQuizActivity, TeacherQuizQuestion, TeacherSemesterGrade, TeacherSubjectFile, TeacherSubjectOffering, TeacherSubjectStudent, TeacherSubjectSubmissionDetail, UpdateQuizQuestionPayload, UpdateQuizStatusPayload, UpdateQuizTimesPayload, UploadSubjectFilePayload } from "../types/teacherTypes";
 
 export async function getTeacherSubjects(): Promise<TeacherSubjectOffering[]> {
   const response = await authFetch("/subject-offerings/", {
@@ -209,7 +209,7 @@ export async function getTeacherSubjectActivities(
   subjectId: number
 ): Promise<TeacherQuizActivity[]> {
   const response = await authFetch(
-    "/teacher/quizzes/",
+    `/subject-offerings/${subjectId}/quizzes/`,
     {
       method: "GET",
     }
@@ -223,14 +223,9 @@ export async function getTeacherSubjectActivities(
 
   const data = await response.json();
 
-  const quizzes = Array.isArray(data)
+  return Array.isArray(data)
     ? data
     : data.results ?? [];
-
-  return quizzes.filter(
-    (quiz: TeacherQuizActivity) =>
-      quiz.SubjectOffering === subjectId
-  );
 }
 
 export async function deleteTeacherQuizActivity({
@@ -244,8 +239,12 @@ export async function deleteTeacherQuizActivity({
   );
 
   if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
     throw new Error(
-      `Failed to delete activity: ${response.status}`
+      formatApiErrorMessage(
+        errorData,
+        `Failed to delete activity: ${response.status}`
+      )
     );
   }
 }
@@ -792,6 +791,29 @@ export async function saveSemesterGrade(
       errorData?.detail ||
         errorData?.error ||
         `Failed to save semester grade: ${response.status}`
+    );
+  }
+
+  return response.json();
+}
+
+export async function saveBulkSemesterGrades(
+  payload: SaveBulkSemesterGradesPayload
+): Promise<SemesterGrade[]> {
+  const response = await authFetch("/semester-grades/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    throw new Error(
+      errorData?.detail ||
+        errorData?.error ||
+        `Failed to save semester grades: ${response.status}`
     );
   }
 

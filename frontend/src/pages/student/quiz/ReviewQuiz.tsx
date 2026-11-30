@@ -74,9 +74,9 @@ export default function ReviewQuiz() {
   const isPassing = (data.percentage || 0) >= 75;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-16">
+    <div className="w-full mx-auto space-y-6 pb-16">
       {/* Header */}
-      <div className="rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs">
+      <div className="w-full rounded-xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs">
         <div className="flex items-center justify-between gap-4 mb-4">
           <button
             onClick={() => navigate('/student/activities')}
@@ -96,7 +96,7 @@ export default function ReviewQuiz() {
           </span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className=" flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <span className="text-[10px] font-semibold uppercase tracking-wider text-indigo-600">
               {data.subject_name}
@@ -167,7 +167,7 @@ export default function ReviewQuiz() {
       </div>
 
       {/* Answers List */}
-      <div className="space-y-4">
+      <div className="w-full max-w-4xl mx-auto space-y-4">
         {(data.answers || []).map((ans, idx) => {
           const isShortAnswer = ans.question_type === 'SHORT_ANSWER';
           const isPendingItemGrading = isShortAnswer && !ans.manually_graded;

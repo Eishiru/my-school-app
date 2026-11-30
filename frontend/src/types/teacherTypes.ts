@@ -56,6 +56,8 @@ export type TeacherQuizActivity = {
   status?: string;
   total_points?: number;
   SubjectOffering?: number;
+  semester?: Semester | string;
+  semester_id?: number;
 };
 
 export type DeleteTeacherQuizPayload = {
@@ -358,6 +360,10 @@ export type SaveSemesterGradePayload = {
   sa_weight: number;
 
   remarks: string;
+};
+
+export type SaveBulkSemesterGradesPayload = {
+  grades: SaveSemesterGradePayload[];
 };
 
 export type ApplySemesterWeightsPayload = {
