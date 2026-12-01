@@ -2,15 +2,17 @@ import { useStudentProfile } from '../../../hooks/useStudentProfile';
 import { useStudentSubjects } from '../../../hooks/useStudentSubjects';
 import { useStudentQuizzes } from '../../../hooks/useStudentQuizzes';
 import { useStudentQuizAttempts } from '../../../hooks/useStudentSemesterGrades';
+import { useActiveAcademicTerm } from '../../../hooks/useAdminData';
 import type { StudentQuiz, QuizStatus } from '../../../types/studentTypes';
 
 import StatCard from '../../../components/studentcomponents/StatCard';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Clock,
   ChevronRight,
+  ChevronLeft,
   BookOpen,
   CheckCircle2,
   Award,
@@ -19,6 +21,14 @@ import {
 } from 'lucide-react';
 
 // ---------------- Helpers ----------------
+
+function mapActiveSemesterNum(name?: string): number {
+  if (!name) return 1;
+  const upper = name.toUpperCase();
+  if (upper.includes("3") || upper === "SEM3") return 3;
+  if (upper.includes("2") || upper === "SEM2") return 2;
+  return 1;
+}
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -108,7 +118,15 @@ export default function StudentDashboard() {
     data: quizAttempts = [],
   } = useStudentQuizAttempts();
 
+  const { data: activeAcademicTerm } = useActiveAcademicTerm();
+  const [hasUserSelectedSemester, setHasUserSelectedSemester] = useState(false);
   const [selectedSemester, setSelectedSemester] = useState(1);
+
+  useEffect(() => {
+    if (!hasUserSelectedSemester && activeAcademicTerm?.active_semester?.name) {
+      setSelectedSemester(mapActiveSemesterNum(activeAcademicTerm.active_semester.name));
+    }
+  }, [activeAcademicTerm, hasUserSelectedSemester]);
 
   const attemptsByQuizId = useMemo(() => {
     const map = new Map<number, (typeof quizAttempts)[0]>();
@@ -174,8 +192,17 @@ export default function StudentDashboard() {
       return rank[a.urgency] - rank[b.urgency];
     });
 
-    return items.slice(0, 8);
+    return items;
   }, [quizzes, attemptsByQuizId]);
+
+  // ---------------- Pagination for Upcoming Quizzes ----------------
+  const [quizPage, setQuizPage] = useState(1);
+  const QUIZZES_PER_PAGE = 4;
+  const totalQuizPages = Math.max(1, Math.ceil(upcoming.length / QUIZZES_PER_PAGE));
+  const paginatedUpcoming = useMemo(() => {
+    const start = (quizPage - 1) * QUIZZES_PER_PAGE;
+    return upcoming.slice(start, start + QUIZZES_PER_PAGE);
+  }, [upcoming, quizPage]);
 
   const stats = useMemo(() => {
     const semGrades = offerings
@@ -247,13 +274,9 @@ export default function StudentDashboard() {
             {student?.first_name} {student?.last_name}!
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
-            <span>{student?.grade_level || 'Grade Level'}</span>
+            <span>{student?.grade_level?.replace('_', ' ') || 'Grade Level'}</span>
             <span>•</span>
-            <span>Section {student?.section_name || student?.section || 'General'}</span>
-            <span>•</span>
-            <span className="inline-flex items-center gap-1 text-slate-600">
-              <Calendar size={12} /> A.Y. {student?.academic_year || '2024–2025'}
-            </span>
+            <span>{student?.section_name || student?.section || 'General'}</span>
           </div>
         </div>
 
@@ -265,7 +288,10 @@ export default function StudentDashboard() {
           <select
             id="semester"
             value={selectedSemester}
-            onChange={(e) => setSelectedSemester(Number(e.target.value))}
+            onChange={(e) => {
+              setSelectedSemester(Number(e.target.value));
+              setHasUserSelectedSemester(true);
+            }}
             className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-xs outline-none transition-colors hover:border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
           >
             <option value={1}>Semester 1</option>
@@ -472,7 +498,7 @@ export default function StudentDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {upcoming.map((t) => (
+                {paginatedUpcoming.map((t) => (
                   <tr key={t.key} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3.5 px-3 font-semibold text-slate-800">
                       {t.subject}
@@ -516,6 +542,37 @@ export default function StudentDashboard() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination Bar */}
+        {upcoming.length > QUIZZES_PER_PAGE && (
+          <div className="flex items-center justify-between border-t border-slate-100 px-3 py-3 bg-slate-50/50 mt-1">
+            <span className="text-xs text-slate-500">
+              Showing {Math.min((quizPage - 1) * QUIZZES_PER_PAGE + 1, upcoming.length)} to{' '}
+              {Math.min(quizPage * QUIZZES_PER_PAGE, upcoming.length)} of {upcoming.length} quizzes
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setQuizPage((p) => Math.max(1, p - 1))}
+                disabled={quizPage === 1}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronLeft size={14} /> Previous
+              </button>
+              <span className="text-xs font-semibold text-slate-700">
+                {quizPage} / {totalQuizPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setQuizPage((p) => Math.min(totalQuizPages, p + 1))}
+                disabled={quizPage === totalQuizPages}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                Next <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         )}
       </div>

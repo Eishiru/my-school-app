@@ -254,14 +254,9 @@ function createDefaultQuestion(groupMode = false) {
 }
 
 export default function ManageQuiz() {
-  const { id } =
-    useParams<{ id: string }>();
-
-  const quizId =
-    Number(id || 0);
-
-  const navigate =
-    useNavigate();
+  const { id } = useParams<{ id: string }>();
+  const quizId = Number(id || 0);
+  const navigate = useNavigate();
 
   // ---------------------------
   // React Query
@@ -310,29 +305,17 @@ export default function ManageQuiz() {
     return () => window.removeEventListener('resize', measure);
   }, [quizLoading, questionsLoading, quizError, questionsError]);
 
-  const updateTimesMutation =
-    useUpdateQuizTimes();
-
-  const updateStatusMutation =
-    useUpdateQuizStatus();
-
-  const addQuestionMutation =
-    useAddQuizQuestion();
-
-  const updateQuestionMutation =
-    useUpdateQuizQuestion();
-
-  const deleteQuestionMutation =
-    useDeleteQuizQuestion();
+  const updateTimesMutation = useUpdateQuizTimes();
+  const updateStatusMutation = useUpdateQuizStatus();
+  const addQuestionMutation = useAddQuizQuestion();
+  const updateQuestionMutation = useUpdateQuizQuestion();
+  const deleteQuestionMutation = useDeleteQuizQuestion();
 
   // ---------------------------
   // UI state
   // ---------------------------
 
-  const [activeTab, setActiveTab] =
-    useState<
-      'questions' | 'settings' | 'groups' | 'group-grading'
-    >('questions');
+  const [activeTab, setActiveTab] = useState< 'questions' | 'settings' | 'groups' | 'group-grading' >('questions');
 
   const [
     showAddQuestion,
@@ -1117,9 +1100,9 @@ export default function ManageQuiz() {
         .manage-quiz-page { width:100%; min-width:0; }
         .manage-quiz-page, .manage-quiz-page * { box-sizing:border-box; }
         .manage-quiz-page .manage-header { flex-shrink:0; }
-        .manage-quiz-page .manage-header-inner { padding:12px 16px; }
+        .manage-quiz-page .manage-header-inner { padding:2px; }
         .manage-quiz-page .manage-header-inner > div:first-child { flex-wrap:wrap; }
-        .manage-quiz-page .manage-header button,.manage-quiz-page .manage-header a { padding:7px 10px; font-size:12px; border-radius:10px; }
+        .manage-quiz-page .manage-header button,.manage-quiz-page .manage-header a { padding:7px; font-size:12px; border-radius:10px; }
         .manage-quiz-page .manage-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
         .manage-quiz-page .manage-content { display:flex; flex-direction:column; min-height:0; gap:12px; padding:12px 16px; }
         .manage-quiz-page .manage-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; flex-shrink:0; }
@@ -1151,16 +1134,10 @@ export default function ManageQuiz() {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() =>
-                navigate(
-                  '/teacher/activities'
-                )
-              }
+              onClick={() => navigate('/teacher/activities')}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 transition-colors"
             >
-              <ArrowLeft
-                size={14}
-              />
+              <ArrowLeft size={14}/>
               <span>Back</span>
             </button>
 
@@ -1174,11 +1151,7 @@ export default function ManageQuiz() {
               </h1>
 
               <div className="mt-0.5 text-xs text-slate-500 font-medium">
-                {quiz.subject_name ||
-                  'Subject'}{' '}
-                • Quiz ID:{' '}
-                {quiz.quiz_id ||
-                  quiz.id}
+                {quiz.subject_name ||  'Subject'}{' '} • Quiz ID:{' '} {quiz.quiz_id || quiz.id}
               </div>
             </div>
 
@@ -1575,11 +1548,11 @@ export default function ManageQuiz() {
                                                   }
                                                 </span>
 
-                                                {choice.is_correct && (
+                                                {/* {choice.is_correct && (
                                                   <span className="ml-auto text-xs font-bold uppercase tracking-wide text-emerald-700">
                                                     Correct
                                                   </span>
-                                                )}
+                                                )} */}
                                               </div>
                                             </div>
                                           )

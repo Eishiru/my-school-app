@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Search,
@@ -10,6 +10,8 @@ import {
   BookOpen,
   ArrowRight,
   AlertCircle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useStudentQuizzes, useStudentQuizAttempts } from '../../../hooks/useStudentQuizzes';
 import { StudentQuiz, StudentQuizAttempt } from '../../../types/studentTypes';
@@ -116,6 +118,18 @@ export default function StudentQuizList() {
 
     return list;
   }, [quizzes, tab, selectedSubject, query]);
+
+  const [page, setPage] = useState(1);
+  const QUIZZES_PER_PAGE = 8;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / QUIZZES_PER_PAGE));
+  const paginatedQuizzes = useMemo(() => {
+    const start = (page - 1) * QUIZZES_PER_PAGE;
+    return filtered.slice(start, start + QUIZZES_PER_PAGE);
+  }, [filtered, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [tab, selectedSubject, query]);
 
   const canTakeQuiz = (quiz: StudentQuiz) => {
     if (!quiz.is_open) return false;
@@ -279,98 +293,136 @@ export default function StudentQuizList() {
             </p>
           </div>
         ) : (
-          filtered.map((quiz) => {
-            const s = statusOf(quiz);
-            const takeable = canTakeQuiz(quiz);
-            const hasAttempt = (quiz.user_attempts && quiz.user_attempts > 0) || latestAttemptByQuizId.has(quiz.id);
+          <>
+            {paginatedQuizzes.map((quiz) => {
+              const s = statusOf(quiz);
+              const takeable = canTakeQuiz(quiz);
+              const hasAttempt = (quiz.user_attempts && quiz.user_attempts > 0) || latestAttemptByQuizId.has(quiz.id);
 
-            return (
-              <div
-                key={quiz.id}
-                className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-xs transition-all hover:border-slate-300"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  {/* Info */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-sm font-bold text-slate-900 truncate">
-                        {quiz.title}
-                      </h2>
-                      <span className={badge(s)}>{s}</span>
-                      {renderScoreChip(quiz)}
+              return (
+                <div
+                  key={quiz.id}
+                  className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-xs transition-all hover:border-slate-300"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    {/* Info */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="text-sm font-bold text-slate-900 truncate">
+                          {quiz.title}
+                        </h2>
+                        <span className={badge(s)}>{s}</span>
+                        {renderScoreChip(quiz)}
+                      </div>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span className="font-semibold text-slate-700">{quiz.subject_name}</span>
+                        <span>•</span>
+                        <span>{quiz.teacher_name}</span>
+                        <span>•</span>
+                        <span className="font-mono">
+                          {quiz.question_count} items ({quiz.total_points} pts)
+                        </span>
+                        <span>•</span>
+                        <span className="font-mono">
+                          {quiz.time_limit ? `${quiz.time_limit} mins` : 'No limit'}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500">
+                          <Clock size={12} className="text-slate-400" />
+                          {quiz.is_upcoming ? `Opens: ${fmt(quiz.open_time)}` : `Closes: ${fmt(quiz.close_time)}`}
+                        </span>
+
+                        {quiz.user_attempts > 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="text-[11px] text-slate-400 font-medium">
+                              Attempts: {quiz.user_attempts}
+                              {!quiz.allow_multiple_attempts ? ' (max reached)' : ''}
+                            </span>
+                          </>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                      <span className="font-semibold text-slate-700">{quiz.subject_name}</span>
-                      <span>•</span>
-                      <span>{quiz.teacher_name}</span>
-                      <span>•</span>
-                      <span className="font-mono">
-                        {quiz.question_count} items ({quiz.total_points} pts)
-                      </span>
-                      <span>•</span>
-                      <span className="font-mono">
-                        {quiz.time_limit ? `${quiz.time_limit} mins` : 'No limit'}
-                      </span>
-                    </div>
+                    {/* Actions */}
+                    <div className="shrink-0 self-start sm:self-center flex items-center gap-2 flex-wrap">
+                      {/* Review Button if student submitted an attempt */}
+                      {hasAttempt && (
+                        <Link
+                          to={`/student/activities/${quiz.id}/review`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:border-slate-300 transition-colors"
+                        >
+                          <Eye size={13} className="text-slate-500" />
+                          Review
+                        </Link>
+                      )}
 
-                    <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500">
-                        <Clock size={12} className="text-slate-400" />
-                        {quiz.is_upcoming ? `Opens: ${fmt(quiz.open_time)}` : `Closes: ${fmt(quiz.close_time)}`}
-                      </span>
-
-                      {quiz.user_attempts > 0 && (
-                        <>
-                          <span>•</span>
-                          <span className="text-[11px] text-slate-400 font-medium">
-                            Attempts: {quiz.user_attempts}
-                            {!quiz.allow_multiple_attempts ? ' (max reached)' : ''}
-                          </span>
-                        </>
+                      {takeable ? (
+                        <Link
+                          to={`/student/activities/${quiz.id}/take`}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 transition-colors"
+                        >
+                          <span>{hasAttempt ? 'Retake' : 'Take Quiz'}</span>
+                          <ArrowRight size={13} />
+                        </Link>
+                      ) : quiz.is_upcoming ? (
+                        <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400 text-xs font-medium cursor-not-allowed">
+                          Scheduled
+                        </span>
+                      ) : quiz.is_closed ? (
+                        <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400 text-xs font-medium cursor-not-allowed">
+                          Closed
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400 text-xs font-medium cursor-not-allowed">
+                          Completed
+                        </span>
                       )}
                     </div>
                   </div>
+                </div>
+              );
+            })}
 
-                  {/* Actions */}
-                  <div className="shrink-0 self-start sm:self-center flex items-center gap-2 flex-wrap">
-                    {/* Review Button if student submitted an attempt */}
-                    {hasAttempt && (
-                      <Link
-                        to={`/student/activities/${quiz.id}/review`}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:border-slate-300 transition-colors"
-                      >
-                        <Eye size={13} className="text-slate-500" />
-                        Review
-                      </Link>
-                    )}
-
-                    {takeable ? (
-                      <Link
-                        to={`/student/activities/${quiz.id}/take`}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 transition-colors"
-                      >
-                        <span>{hasAttempt ? 'Retake' : 'Take Quiz'}</span>
-                        <ArrowRight size={13} />
-                      </Link>
-                    ) : quiz.is_upcoming ? (
-                      <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400 text-xs font-medium cursor-not-allowed">
-                        Scheduled
-                      </span>
-                    ) : quiz.is_closed ? (
-                      <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400 text-xs font-medium cursor-not-allowed">
-                        Closed
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-400 text-xs font-medium cursor-not-allowed">
-                        Completed
-                      </span>
-                    )}
-                  </div>
+            {/* Pagination Controls */}
+            {totalPages > 1 && (
+              <div className="rounded-xl border border-slate-200/80 bg-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 shadow-xs">
+                <span>
+                  Showing <strong className="text-slate-800">{(page - 1) * QUIZZES_PER_PAGE + 1}</strong> to{" "}
+                  <strong className="text-slate-800">
+                    {Math.min(page * QUIZZES_PER_PAGE, filtered.length)}
+                  </strong>{" "}
+                  of <strong className="text-slate-800">{filtered.length}</strong> activities
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+                  >
+                    <ChevronLeft size={14} />
+                    Prev
+                  </button>
+                  <span className="px-2 font-bold text-slate-700">
+                    {page} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={page === totalPages}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+                  >
+                    Next
+                    <ChevronRight size={14} />
+                  </button>
                 </div>
               </div>
-            );
-          })
+            )}
+          </>
         )}
       </div>
     </div>

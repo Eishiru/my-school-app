@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useMemo, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import {
   Upload,
@@ -7,6 +7,9 @@ import {
   Download,
   Eye,
   X,
+  Search,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import {
@@ -89,6 +92,26 @@ export default function SubjectFilesTab() {
     refetch,
     isFetching,
   } = useSubjectFiles(subjectId);
+
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const FILES_PER_PAGE = 8;
+
+  const filteredFiles = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return files;
+    return files.filter((f) => f.title?.toLowerCase().includes(needle));
+  }, [files, q]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredFiles.length / FILES_PER_PAGE));
+  const paginatedFiles = useMemo(() => {
+    const start = (page - 1) * FILES_PER_PAGE;
+    return filteredFiles.slice(start, start + FILES_PER_PAGE);
+  }, [filteredFiles, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [q]);
 
   const uploadFile = useUploadSubjectFile();
 
@@ -258,126 +281,182 @@ export default function SubjectFilesTab() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* LEFT: FILE LIST */}
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-sm">
-          <div className="p-6 flex items-center justify-between">
-            <h2 className="text-sm font-black text-slate-900 uppercase tracking-widest">
-              Files ({files.length})
-            </h2>
+        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col justify-between">
+          <div>
+            <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-black text-slate-900 uppercase tracking-widest">
+                  Files ({filteredFiles.length})
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {files.length} total learning resources
+                </p>
+              </div>
 
-            <button
-              type="button"
-              onClick={() => refetch()}
-              disabled={isFetching}
-              className="text-xs font-bold text-indigo-600 hover:underline disabled:opacity-50"
-            >
-              {isFetching
-                ? "Refreshing..."
-                : "Refresh"}
-            </button>
-          </div>
+              <div className="flex items-center gap-3">
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Search files..."
+                    className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all w-36 sm:w-48"
+                  />
+                </div>
 
-          {files.length === 0 ? (
-            <div className="px-6 pb-6 text-slate-600">
-              No files uploaded yet.
+                <button
+                  type="button"
+                  onClick={() => refetch()}
+                  disabled={isFetching}
+                  className="text-xs font-bold text-indigo-600 hover:underline disabled:opacity-50 shrink-0"
+                >
+                  {isFetching
+                    ? "Refreshing..."
+                    : "Refresh"}
+                </button>
+              </div>
             </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {files.map((file) => {
-                const kind =
-                  isPreviewable(
-                    file.content_type || "",
-                    file.file_url || ""
-                  );
 
-                const isDeleting =
-                  deleteFile.isPending &&
-                  deleteFile.variables
-                    ?.fileId === file.id;
+            {filteredFiles.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500">
+                {files.length === 0 ? "No files uploaded yet." : "No files match your search."}
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {paginatedFiles.map((file) => {
+                  const kind =
+                    isPreviewable(
+                      file.content_type || "",
+                      file.file_url || ""
+                    );
 
-                return (
-                  <div
-                    key={file.id}
-                    className="p-5 flex items-center justify-between hover:bg-slate-50"
-                  >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className="h-10 w-10 rounded-xl bg-slate-50 flex items-center justify-center text-slate-400">
-                        <FileText
-                          size={18}
-                        />
-                      </div>
+                  const isDeleting =
+                    deleteFile.isPending &&
+                    deleteFile.variables
+                      ?.fileId === file.id;
 
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-800 truncate">
-                          {file.title}
+                  return (
+                    <div
+                      key={file.id}
+                      className="p-5 flex items-center justify-between hover:bg-slate-50 transition-colors"
+                    >
+                      <div className="flex items-center gap-4 min-w-0">
+                        <div className="h-10 w-10 rounded-xl bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
+                          <FileText
+                            size={18}
+                          />
                         </div>
 
-                        <div className="text-xs text-slate-500">
-                          {formatBytes(
-                            file.file_size
-                          )}{" "}
-                          •{" "}
-                          {new Date(
-                            file.created_at
-                          ).toLocaleString()}
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-800 truncate">
+                            {file.title}
+                          </div>
+
+                          <div className="text-xs text-slate-500">
+                            {formatBytes(
+                              file.file_size
+                            )}{" "}
+                            •{" "}
+                            {new Date(
+                              file.created_at
+                            ).toLocaleString()}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      {kind ? (
+                      <div className="flex items-center gap-2 shrink-0">
+                        {kind ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreview({
+                                kind,
+                                url:
+                                  file.file_url,
+                                title:
+                                  file.title,
+                              })
+                            }
+                            className="p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors"
+                            title="Preview"
+                          >
+                            <Eye size={18} />
+                          </button>
+                        ) : null}
+
+                        <a
+                          href={
+                            file.file_url
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          className="p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors"
+                          title="Download / Open"
+                        >
+                          <Download
+                            size={18}
+                          />
+                        </a>
+
                         <button
                           type="button"
                           onClick={() =>
-                            setPreview({
-                              kind,
-                              url:
-                                file.file_url,
-                              title:
-                                file.title,
-                            })
+                            handleDelete(
+                              file.id
+                            )
                           }
-                          className="p-2 rounded-lg hover:bg-slate-100 text-slate-600"
-                          title="Preview"
+                          disabled={
+                            isDeleting
+                          }
+                          className="p-2 rounded-lg hover:bg-rose-50 text-rose-600 disabled:opacity-50 transition-colors"
+                          title="Delete"
                         >
-                          <Eye size={18} />
+                          <Trash2
+                            size={18}
+                          />
                         </button>
-                      ) : null}
-
-                      <a
-                        href={
-                          file.file_url
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                        className="p-2 rounded-lg hover:bg-slate-100 text-slate-600"
-                        title="Download / Open"
-                      >
-                        <Download
-                          size={18}
-                        />
-                      </a>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleDelete(
-                            file.id
-                          )
-                        }
-                        disabled={
-                          isDeleting
-                        }
-                        className="p-2 rounded-lg hover:bg-rose-50 text-rose-600 disabled:opacity-50"
-                        title="Delete"
-                      >
-                        <Trash2
-                          size={18}
-                        />
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-600">
+              <span>
+                Showing <strong className="text-slate-800">{(page - 1) * FILES_PER_PAGE + 1}</strong> to{" "}
+                <strong className="text-slate-800">
+                  {Math.min(page * FILES_PER_PAGE, filteredFiles.length)}
+                </strong>{" "}
+                of <strong className="text-slate-800">{filteredFiles.length}</strong> files
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page === 1}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+                >
+                  <ChevronLeft size={14} />
+                  Prev
+                </button>
+                <span className="px-2 font-bold text-slate-700">
+                  {page} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page === totalPages}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+                >
+                  Next
+                  <ChevronRight size={14} />
+                </button>
+              </div>
             </div>
           )}
         </div>

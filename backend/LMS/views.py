@@ -1342,10 +1342,21 @@ class TeacherQuizViewSet(QuizDuplicateMixin, QuizGroupsMixin, viewsets.ModelView
     permission_classes = [IsAuthenticated]
     
     def get_queryset(self):
-        if self.request.user.role != "TEACHER":
+        user = self.request.user
+        if getattr(user, 'role', None) == "ADMIN":
+            return (
+                Quiz.objects.all()
+                .select_related("teacher", "SubjectOffering", "semester")
+                .prefetch_related("questions__choices", "attempts")
+                .order_by("-created_at")
+            )
+
+        if getattr(user, 'role', None) != "TEACHER":
             return Quiz.objects.none()
 
-        quizzes = Quiz.objects.filter(teacher=self.request.user)
+        quizzes = Quiz.objects.filter(
+            Q(teacher=user) | Q(SubjectOffering__teacher=user)
+        ).distinct()
         Quiz.sync_statuses(quizzes)
 
         return (
@@ -1371,34 +1382,40 @@ class TeacherQuizViewSet(QuizDuplicateMixin, QuizGroupsMixin, viewsets.ModelView
         teacher = req_user if (req_user and req_user.is_authenticated) else instance.teacher
 
         # 1. Audit log deletions for existing student attempts
-        attempts = list(
-            QuizAttempt.objects.filter(quiz=instance)
-            .select_related('student__user')
-        )
-        for att in attempts:
-            if att.score is not None:
-                try:
-                    GradeChangeLog.objects.create(
-                        teacher=teacher,
-                        student=att.student,
-                        SubjectOffering=offering,
-                        activity=f"{instance.title} ({instance.get_grade_type_display()})",
-                        previous_grade=f"{att.score}/{instance.total_points}",
-                        new_grade="Deleted Activity",
-                        change_type="UPDATE"
-                    )
-                except Exception as log_err:
-                    print(f"Failed to log grade change on quiz delete: {log_err}")
+        try:
+            attempts = list(
+                QuizAttempt.objects.filter(quiz=instance)
+                .select_related('student__user')
+            )
+            for att in attempts:
+                if att.score is not None:
+                    try:
+                        GradeChangeLog.objects.create(
+                            teacher=teacher,
+                            student=att.student,
+                            SubjectOffering=offering,
+                            activity=f"{instance.title} ({instance.get_grade_type_display() if hasattr(instance, 'get_grade_type_display') else instance.grade_type})",
+                            previous_grade=f"{att.score}/{instance.total_points}",
+                            new_grade="Deleted Activity",
+                            change_type="UPDATE"
+                        )
+                    except Exception as log_err:
+                        print(f"Failed to log grade change on quiz delete: {log_err}")
+        except Exception as att_err:
+            print(f"Failed to process quiz attempts for logging: {att_err}")
 
         # 2. Collect enrolled students
         students = []
         if offering:
-            students = list(
-                Student.objects.filter(
-                    Q(section=offering.section) | 
-                    Q(quarterly_grades__SubjectOffering=offering)
-                ).distinct()
-            )
+            try:
+                students = list(
+                    Student.objects.filter(
+                        Q(section=offering.section) | 
+                        Q(quarterly_grades__SubjectOffering=offering)
+                    ).distinct()
+                )
+            except Exception as st_err:
+                print(f"Failed to collect students: {st_err}")
 
         # 3. Delete the quiz (cascades attempts)
         instance.delete()
@@ -1406,12 +1423,15 @@ class TeacherQuizViewSet(QuizDuplicateMixin, QuizGroupsMixin, viewsets.ModelView
         # 4. Recalculate QuarterlyGrade for all enrolled students
         if offering and semester and grade_type:
             for student in students:
-                recalc_quarterly_component(
-                    student=student,
-                    offering=offering,
-                    semester=semester,
-                    grade_type=grade_type
-                )
+                try:
+                    recalc_quarterly_component(
+                        student=student,
+                        offering=offering,
+                        semester=semester,
+                        grade_type=grade_type
+                    )
+                except Exception as recalc_err:
+                    print(f"Failed to recalculate grade for student {student.id}: {recalc_err}")
 
     def update(self, request, *args, **kwargs):
         quiz = self.get_object()
@@ -2490,6 +2510,41 @@ def quarterly_grades(request):
         # Only teachers can create or update grades
         if request.user.role != 'TEACHER':
             return Response({'error': 'Only teachers can create grades'}, status=status.HTTP_403_FORBIDDEN)
+
+        # Support bulk saving
+        is_bulk = isinstance(request.data, list) or (isinstance(request.data, dict) and isinstance(request.data.get('grades'), list))
+        if is_bulk:
+            items = request.data if isinstance(request.data, list) else request.data.get('grades', [])
+            saved_grades = []
+            for item_data in items:
+                s_id = item_data.get('student')
+                o_id = item_data.get('SubjectOffering')
+                sem_val = item_data.get('semester')
+                grade_id = item_data.get('gradeId')
+                existing_grade = None
+                if grade_id:
+                    existing_grade = QuarterlyGrade.objects.filter(id=grade_id).first()
+                if not existing_grade and s_id and o_id and sem_val:
+                    try:
+                        sem_obj = SemesterReferenceField().run_validation(sem_val)
+                        existing_grade = QuarterlyGrade.objects.filter(
+                            student_id=s_id,
+                            SubjectOffering_id=o_id,
+                            semester=sem_obj
+                        ).first()
+                    except Exception:
+                        pass
+                if existing_grade:
+                    serializer = QuarterlyGradeCreateUpdateSerializer(existing_grade, data=item_data, partial=True, context={"request": request})
+                else:
+                    serializer = QuarterlyGradeCreateUpdateSerializer(data=item_data, context={"request": request})
+                if serializer.is_valid():
+                    grade = serializer.save()
+                    saved_grades.append(grade)
+                else:
+                    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            output_serializer = QuarterlyGradeSerializer(saved_grades, many=True)
+            return Response(output_serializer.data, status=status.HTTP_200_OK)
 
         # Check if a grade for this student, offering, and semester already exists.
         # If so, perform an upsert (update existing instance) rather than failing with a unique constraint error.

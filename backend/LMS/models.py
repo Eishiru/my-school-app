@@ -333,17 +333,26 @@ class QuarterlyGrade(models.Model):
         from .grading_utils import deped_transmute
 
         components = []
-        if self.written_work_total > 0:
-            ww_pct = (self.written_work_score / self.written_work_total) * 100.0
-            components.append((ww_pct, self.ww_weight))
+        ww_total = self.written_work_total or 0.0
+        ww_score = self.written_work_score or 0.0
+        ww_weight = self.ww_weight if self.ww_weight is not None else 0.40
+        if ww_total > 0:
+            ww_pct = (ww_score / ww_total) * 100.0
+            components.append((ww_pct, ww_weight))
 
-        if self.performance_task_total > 0:
-            pt_pct = (self.performance_task_score / self.performance_task_total) * 100.0
-            components.append((pt_pct, self.pt_weight))
+        pt_total = self.performance_task_total or 0.0
+        pt_score = self.performance_task_score or 0.0
+        pt_weight = self.pt_weight if self.pt_weight is not None else 0.40
+        if pt_total > 0:
+            pt_pct = (pt_score / pt_total) * 100.0
+            components.append((pt_pct, pt_weight))
 
-        if self.quarterly_assessment_total > 0:
-            qa_pct = (self.quarterly_assessment_score / self.quarterly_assessment_total) * 100.0
-            components.append((qa_pct, self.qa_weight))
+        qa_total = self.quarterly_assessment_total or 0.0
+        qa_score = self.quarterly_assessment_score or 0.0
+        qa_weight = self.qa_weight if self.qa_weight is not None else 0.20
+        if qa_total > 0:
+            qa_pct = (qa_score / qa_total) * 100.0
+            components.append((qa_pct, qa_weight))
 
         active_weight = sum(w for _, w in components)
 

@@ -34,6 +34,7 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
   );
   const [description, setDescription] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Sync default category when modal opens or prop changes
   useEffect(() => {
@@ -45,6 +46,7 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
       setTitle("");
       setDescription("");
       setErrorMsg(null);
+      setIsSubmitting(false);
     }
   }, [isOpen, defaultCategory]);
 
@@ -52,6 +54,7 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || isCreating) return;
     setErrorMsg(null);
 
     const trimmedTitle = title.trim();
@@ -65,6 +68,7 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
       return;
     }
 
+    setIsSubmitting(true);
     try {
       await onSubmit({
         title: trimmedTitle,
@@ -73,11 +77,15 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
         description: description.trim(),
         semester: currentSemester,
       });
+      setTitle("");
+      setDescription("");
       onClose();
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to create activity. Please try again."
       );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -243,17 +251,17 @@ export const AddActivityModal: React.FC<AddActivityModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              disabled={isCreating}
-              className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+              disabled={isCreating || isSubmitting}
+              className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isCreating}
+              disabled={isCreating || isSubmitting}
               className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-sm disabled:opacity-50"
             >
-              {isCreating ? (
+              {isCreating || isSubmitting ? (
                 <>
                   <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   <span>Creating Activity...</span>

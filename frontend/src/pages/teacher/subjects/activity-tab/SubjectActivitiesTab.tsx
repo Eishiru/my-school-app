@@ -177,6 +177,17 @@ export default function SubjectActivitiesTab() {
                         ?.activityId ===
                         activity.id;
 
+                    const semBadge =
+                      activity.semester === "SEMESTER_1" || activity.semester === "SEM1"
+                        ? "1st Term"
+                        : activity.semester === "SEMESTER_2" || activity.semester === "SEM2"
+                        ? "2nd Term"
+                        : activity.semester === "SEMESTER_3" || activity.semester === "SEM3"
+                        ? "3rd Term"
+                        : activity.semester
+                        ? String(activity.semester)
+                        : null;
+
                     return (
                       <div
                         key={activity.id}
@@ -207,6 +218,12 @@ export default function SubjectActivitiesTab() {
                                 <span className="text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-full bg-amber-100 text-amber-700">
                                   Quiz
                                 </span>
+
+                                {semBadge ? (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                                    {semBadge}
+                                  </span>
+                                ) : null}
 
                                 {activity.status ? (
                                   <span className="text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-full bg-slate-100 text-slate-600">
