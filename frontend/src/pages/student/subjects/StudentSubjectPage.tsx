@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Download,
@@ -16,6 +16,8 @@ import {
   Eye,
   X,
   Clock,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 
@@ -233,6 +235,15 @@ export default function StudentSubjectpage() {
       });
   }, [quizzes]);
 
+  // Activities pagination
+  const [activityPage, setActivityPage] = useState(1);
+  const ACTIVITIES_PER_PAGE = 6;
+  const totalActivityPages = Math.max(1, Math.ceil(sortedQuizzes.length / ACTIVITIES_PER_PAGE));
+  const paginatedQuizzes = useMemo(() => {
+    const start = (activityPage - 1) * ACTIVITIES_PER_PAGE;
+    return sortedQuizzes.slice(start, start + ACTIVITIES_PER_PAGE);
+  }, [sortedQuizzes, activityPage]);
+
   // Files filtering + sorting
   const visibleFiles = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -248,6 +259,18 @@ export default function StudentSubjectpage() {
 
     return arr;
   }, [files, q, sort]);
+
+  const [filePage, setFilePage] = useState(1);
+  const FILES_PER_PAGE = 8;
+  const totalFilePages = Math.max(1, Math.ceil(visibleFiles.length / FILES_PER_PAGE));
+  const paginatedFiles = useMemo(() => {
+    const start = (filePage - 1) * FILES_PER_PAGE;
+    return visibleFiles.slice(start, start + FILES_PER_PAGE);
+  }, [visibleFiles, filePage]);
+
+  useEffect(() => {
+    setFilePage(1);
+  }, [q, sort]);
 
   if (filesLoading || subjectLoading || quizzesLoading) {
     return (
@@ -492,7 +515,7 @@ export default function StudentSubjectpage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {sortedQuizzes.map((qq) => {
+                    {paginatedQuizzes.map((qq) => {
                       const status = getQuizStatus(qq);
                       const attempt = attemptsByQuizId.get(qq.id);
                       const isCompleted =
@@ -558,6 +581,37 @@ export default function StudentSubjectpage() {
                 </table>
               </div>
             )}
+
+            {/* Pagination Controls */}
+            {sortedQuizzes.length > ACTIVITIES_PER_PAGE && (
+              <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3.5 bg-slate-50/50">
+                <span className="text-xs text-slate-500">
+                  Showing {Math.min((activityPage - 1) * ACTIVITIES_PER_PAGE + 1, sortedQuizzes.length)} to{' '}
+                  {Math.min(activityPage * ACTIVITIES_PER_PAGE, sortedQuizzes.length)} of {sortedQuizzes.length} activities
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActivityPage((p) => Math.max(1, p - 1))}
+                    disabled={activityPage === 1}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <ChevronLeft size={14} /> Previous
+                  </button>
+                  <span className="text-xs font-semibold text-slate-700">
+                    {activityPage} / {totalActivityPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActivityPage((p) => Math.min(totalActivityPages, p + 1))}
+                    disabled={activityPage === totalActivityPages}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    Next <ChevronRight size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -616,58 +670,96 @@ export default function StudentSubjectpage() {
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100">
-                {visibleFiles.map((f) => {
-                  const previewKind = isPreviewable(f.content_type, f.file_url);
+              <>
+                <div className="divide-y divide-slate-100">
+                  {paginatedFiles.map((f) => {
+                    const previewKind = isPreviewable(f.content_type, f.file_url);
 
-                  return (
-                    <div
-                      key={f.id}
-                      className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-slate-50/60 transition-colors"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                          <FileText size={16} />
+                    return (
+                      <div
+                        key={f.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-slate-50/60 transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                            <FileText size={16} />
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className="font-semibold text-xs text-slate-900 truncate">
+                              {f.title}
+                            </h4>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              {formatBytes(f.file_size)} • Uploaded {formatDateTime(f.created_at)}
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <h4 className="font-semibold text-xs text-slate-900 truncate">
-                            {f.title}
-                          </h4>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
-                            {formatBytes(f.file_size)} • Uploaded {formatDateTime(f.created_at)}
-                          </p>
-                        </div>
-                      </div>
 
-                      <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                        {previewKind && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPreview({
-                                kind: previewKind,
-                                url: f.file_url,
-                                title: f.title,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                        <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                          {previewKind && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreview({
+                                  kind: previewKind,
+                                  url: f.file_url,
+                                  title: f.title,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                            >
+                              <Eye size={13} /> Preview
+                            </button>
+                          )}
+                          <a
+                            href={f.file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-600 shadow-xs transition"
                           >
-                            <Eye size={13} /> Preview
-                          </button>
-                        )}
-                        <a
-                          href={f.file_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-600 shadow-xs transition"
-                        >
-                          <Download size={13} /> Download
-                        </a>
+                            <Download size={13} /> Download
+                          </a>
+                        </div>
                       </div>
+                    );
+                  })}
+                </div>
+
+                {/* Files Pagination Controls */}
+                {totalFilePages > 1 && (
+                  <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs text-slate-600">
+                    <span>
+                      Showing <strong className="text-slate-800">{(filePage - 1) * FILES_PER_PAGE + 1}</strong> to{" "}
+                      <strong className="text-slate-800">
+                        {Math.min(filePage * FILES_PER_PAGE, visibleFiles.length)}
+                      </strong>{" "}
+                      of <strong className="text-slate-800">{visibleFiles.length}</strong> files
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setFilePage((p) => Math.max(1, p - 1))}
+                        disabled={filePage === 1}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+                      >
+                        <ChevronLeft size={13} />
+                        Prev
+                      </button>
+                      <span className="px-2 font-bold text-slate-700">
+                        {filePage} / {totalFilePages}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setFilePage((p) => Math.min(totalFilePages, p + 1))}
+                        disabled={filePage === totalFilePages}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+                      >
+                        Next
+                        <ChevronRight size={13} />
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}

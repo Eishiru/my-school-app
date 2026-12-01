@@ -291,40 +291,46 @@ class SubjectOfferingSerializer(serializers.ModelSerializer):
             section=section,
             name=validated_data["name"],
             defaults={
-            "room_number": validated_data.get("room_number", "TBA"),
-            "schedule": validated_data.get("schedule", "TBA"),
-            "teacher": teacher,  # ✅ set teacher on create
-        },
-    )
+                "room_number": validated_data.get("room_number", "TBA"),
+                "schedule": validated_data.get("schedule", "TBA"),
+                "teacher": teacher,
+            },
+        )
+        if not created:
+            offering.teacher = teacher
+            if "room_number" in validated_data:
+                offering.room_number = validated_data["room_number"]
+            if "schedule" in validated_data:
+                offering.schedule = validated_data["schedule"]
+            offering.save(update_fields=["teacher", "room_number", "schedule"])
         return offering
     def get_students(self, obj):
-        if hasattr(obj, 'annotated_student_count'):
-            return obj.annotated_student_count or 0
+        if not obj or not getattr(obj, "section", None):
+            return 0
         return obj.section.students.count()
 
     def get_average(self, obj):
-        if hasattr(obj, 'annotated_average'):
-            avg = obj.annotated_average
+        try:
+            qs = QuarterlyGrade.objects.filter(
+                SubjectOffering=obj,
+                final_grade__isnull=False,
+                semester__school_year__is_active=True,
+            )
+            avg = qs.aggregate(a=Avg("final_grade"))["a"]
             return round(avg, 2) if avg is not None else None
-        
-        qs = QuarterlyGrade.objects.filter(
-            SubjectOffering=obj,
-            final_grade__isnull=False,
-            semester__school_year__is_active=True,
-        )
-        avg = qs.aggregate(a=Avg("final_grade"))["a"]
-        return round(avg, 2) if avg is not None else None
+        except Exception:
+            return None
 
     def get_pendingTasks(self, obj):
-        if hasattr(obj, 'annotated_pending_tasks'):
-            return obj.annotated_pending_tasks or 0
-            
-        return QuizAttempt.objects.filter(
-            quiz__SubjectOffering=obj,
-            status='SUBMITTED',
-            answers__question__question_type='SHORT_ANSWER',
-            answers__manually_graded=False
-        ).distinct().count()
+        try:
+            return QuizAttempt.objects.filter(
+                quiz__SubjectOffering=obj,
+                status='SUBMITTED',
+                answers__question__question_type='SHORT_ANSWER',
+                answers__manually_graded=False
+            ).distinct().count()
+        except Exception:
+            return 0
     def get_teacher_name(self, obj):
         if obj.teacher:
             return f"{obj.teacher.first_name} {obj.teacher.last_name}".strip()

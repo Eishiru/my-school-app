@@ -1,12 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { addQuizQuestion, applySemesterWeights, batchRecordQuizScores, createTeacherQuiz, deleteQuizQuestion, deleteSemesterGrade, deleteSubjectFile, deleteTeacherQuiz, deleteTeacherQuizActivity, deleteTeacherSubject, generateQuizAIAnalysis, getAdvisoryStudents, getQuizItemAnalysis, getQuizQuestions, getQuizStudentSubmissions, getRecentQuizGrades, getSemesterGrades, getStudentDetail, getStudentSemesterSummary, getSubjectFiles, getTeacherAdvisoryDetail, getTeacherPendingGrading, getTeacherQuiz, getTeacherQuizAttempts, getTeacherQuizzes, getTeacherSubject, getTeacherSubjectActivities, getTeacherSubjectGrades, getTeacherSubjectQuizzes, getTeacherSubjects, getTeacherSubjectStudents, getTeacherSubjectSubmissionDetail, getTeacherSubmissionsSummary, gradeQuizAnswer, saveSemesterGrade, updateQuizQuestion, updateQuizStatus, updateQuizTimes, uploadSubjectFile } from "../api/teacherApi";
-import { Semester, TeacherQuiz } from "../types/teacherTypes";
+import { addQuizQuestion, applySemesterWeights, batchRecordQuizScores, createTeacherQuiz, createTeacherSubjectOffering, deleteQuizQuestion, deleteSemesterGrade, deleteSubjectFile, deleteTeacherQuiz, deleteTeacherQuizActivity, deleteTeacherSubject, generateQuizAIAnalysis, getAdvisoryStudents, getQuizItemAnalysis, getQuizQuestions, getQuizStudentSubmissions, getRecentQuizGrades, getSemesterGrades, getStudentDetail, getStudentSemesterSummary, getSubjectActivityScores, getSubjectFiles, getTeacherAdvisoryDetail, getTeacherPendingGrading, getTeacherQuiz, getTeacherQuizAttempts, getTeacherQuizzes, getTeacherSubject, getTeacherSubjectActivities, getTeacherSubjectGrades, getTeacherSubjectQuizzes, getTeacherSubjects, getTeacherSubjectStudents, getTeacherSubjectSubmissionDetail, getTeacherSubmissionsSummary, gradeQuizAnswer, saveBulkSemesterGrades, saveSemesterGrade, updateQuizQuestion, updateQuizStatus, updateQuizTimes, uploadSubjectFile } from "../api/teacherApi";
+import { Semester, SemesterGrade, TeacherQuiz } from "../types/teacherTypes";
 
 export function useTeacherSubjects() {
   return useQuery({
     queryKey: ["teacher", "subjects"],
     queryFn: getTeacherSubjects,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useCreateSubjectOffering() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: createTeacherSubjectOffering,
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["teacher", "subjects"],
+      });
+    },
   });
 }
 
@@ -48,11 +61,19 @@ export function useTeacherSubjectQuizzes(subjectId: number) {
   });
 }
 
-export function useTeacherSubjectQuizAttempts(quizzes: TeacherQuiz[]) {
-  const quizIds = quizzes.map((q) => q.id).sort().join(",");
+export function useTeacherSubjectQuizAttempts(subjectOrQuizzes: number | TeacherQuiz[]) {
+  const subjectId = typeof subjectOrQuizzes === "number" ? subjectOrQuizzes : 0;
+  const quizIds = Array.isArray(subjectOrQuizzes)
+    ? subjectOrQuizzes.map((q) => q.id).sort().join(",")
+    : "";
+
   return useQuery({
-    queryKey: ["teacher", "quizzes", "attempts-map", quizIds],
+    queryKey: ["teacher", "quizzes", "attempts-map", subjectId > 0 ? subjectId : quizIds],
     queryFn: async () => {
+      if (subjectId > 0) {
+        return getSubjectActivityScores(subjectId);
+      }
+      const quizzes = subjectOrQuizzes as TeacherQuiz[];
       const map: Record<number, Record<number, number | null>> = {};
       await Promise.all(
         quizzes.map(async (quiz) => {
@@ -76,7 +97,7 @@ export function useTeacherSubjectQuizAttempts(quizzes: TeacherQuiz[]) {
       );
       return map;
     },
-    enabled: quizzes.length > 0,
+    enabled: typeof subjectOrQuizzes === "number" ? subjectOrQuizzes > 0 : subjectOrQuizzes.length > 0,
     staleTime: 2 * 60 * 1000,
   });
 }
@@ -176,13 +197,37 @@ export function useDeleteTeacherQuizActivity() {
           "teacher",
           "subjects",
           variables.subjectId,
+          "quizzes",
         ],
+        exact: true,
+      });
+
+      queryClient.invalidateQueries({
+        queryKey: [
+          "teacher",
+          "subjects",
+          variables.subjectId,
+          "activities",
+        ],
+        exact: true,
       });
 
       queryClient.invalidateQueries({
         queryKey: [
           "teacher",
           "quizzes",
+          "attempts-map",
+          variables.subjectId,
+        ],
+        exact: true,
+      });
+
+      queryClient.invalidateQueries({
+        queryKey: [
+          "teacher",
+          "subjects",
+          variables.subjectId,
+          "semester-grades",
         ],
       });
     },
@@ -546,26 +591,32 @@ export function useDeleteQuizQuestion() {
 }
 
 export function useCreateTeacherQuiz() {
-  const queryClient =
-    useQueryClient();
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: createTeacherQuiz,
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: [
-          "teacher",
-          "quizzes",
-        ],
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: [
-          "teacher",
-          "subjects",
-        ],
-      });
+    onSuccess: (_, variables) => {
+      if (variables?.SubjectOffering) {
+        queryClient.invalidateQueries({
+          queryKey: [
+            "teacher",
+            "subjects",
+            variables.SubjectOffering,
+            "quizzes",
+          ],
+          exact: true,
+        });
+        queryClient.invalidateQueries({
+          queryKey: [
+            "teacher",
+            "subjects",
+            variables.SubjectOffering,
+            "activities",
+          ],
+          exact: true,
+        });
+      }
     },
   });
 }
@@ -593,23 +644,17 @@ export function useSemesterGrades(
 
     enabled: subjectId > 0,
 
-    staleTime:
-      2 * 60 * 1000,
+    staleTime: 2 * 60 * 1000,
   });
 }
 
 export function useSaveSemesterGrade() {
-  const queryClient =
-    useQueryClient();
+  const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn:
-      saveSemesterGrade,
-
-    onSuccess: (
-      _,
-      variables
-    ) => {
+    mutationFn: saveSemesterGrade,
+    onSuccess: (savedGrade, variables) => {
+      // Invalidate specifically this subject offering's semester grades
       queryClient.invalidateQueries({
         queryKey: [
           "teacher",
@@ -618,15 +663,76 @@ export function useSaveSemesterGrade() {
           "semester-grades",
           variables.semester,
         ],
+        exact: true,
       });
 
-      queryClient.invalidateQueries({
-        queryKey: [
+      // Optimistically update the cache with the server-returned SemesterGrade
+      queryClient.setQueryData<SemesterGrade[]>(
+        [
           "teacher",
           "subjects",
           variables.SubjectOffering,
+          "semester-grades",
+          variables.semester,
         ],
-      });
+        (old) => {
+          if (!old) return [savedGrade];
+          const exists = old.some(
+            (g) =>
+              g.id === savedGrade.id ||
+              (g.student === savedGrade.student && g.semester === savedGrade.semester)
+          );
+          if (exists) {
+            return old.map((g) =>
+              g.id === savedGrade.id ||
+              (g.student === savedGrade.student && g.semester === savedGrade.semester)
+                ? savedGrade
+                : g
+            );
+          }
+          return [...old, savedGrade];
+        }
+      );
+    },
+  });
+}
+
+export function useSaveBulkSemesterGrades() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: saveBulkSemesterGrades,
+    onSuccess: (savedGrades, variables) => {
+      if (savedGrades && savedGrades.length > 0 && variables.grades.length > 0) {
+        const first = variables.grades[0];
+        queryClient.invalidateQueries({
+          queryKey: [
+            "teacher",
+            "subjects",
+            first.SubjectOffering,
+            "semester-grades",
+            first.semester,
+          ],
+          exact: true,
+        });
+
+        queryClient.setQueryData<SemesterGrade[]>(
+          [
+            "teacher",
+            "subjects",
+            first.SubjectOffering,
+            "semester-grades",
+            first.semester,
+          ],
+          (old) => {
+            if (!old) return savedGrades;
+            const map = new Map<number, SemesterGrade>();
+            for (const g of old) map.set(g.id, g);
+            for (const sg of savedGrades) map.set(sg.id, sg);
+            return Array.from(map.values());
+          }
+        );
+      }
     },
   });
 }
@@ -638,7 +744,7 @@ export function useBatchRecordQuizScores() {
     mutationFn: batchRecordQuizScores,
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ["teacher", "subjects"],
+        queryKey: ["teacher", "quizzes", "attempts-map"],
       });
       queryClient.invalidateQueries({
         queryKey: ["teacher", "quiz-attempts"],

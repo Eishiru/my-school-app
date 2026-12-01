@@ -22,8 +22,8 @@ export async function authFetch(
     Authorization: `Bearer ${token}`,
   };
 
-  // Only set default Content-Type to JSON if body is not FormData
-  if (!(options.body instanceof FormData)) {
+  // Only set default Content-Type to JSON if body exists and is not FormData
+  if (options.body && !(options.body instanceof FormData)) {
     headers["Content-Type"] = "application/json";
   }
 

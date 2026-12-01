@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Search,
   ChevronRight,
+  ChevronLeft,
   GraduationCap,
   User,
   Users,
@@ -104,6 +105,18 @@ export default function SubjectsPage() {
 
     return { list: filteredByChip, counts };
   }, [offerings, query, filter]);
+
+  const [page, setPage] = useState(1);
+  const SUBJECTS_PER_PAGE = 8;
+  const totalPages = Math.max(1, Math.ceil(cards.list.length / SUBJECTS_PER_PAGE));
+  const paginatedList = useMemo(() => {
+    const start = (page - 1) * SUBJECTS_PER_PAGE;
+    return cards.list.slice(start, start + SUBJECTS_PER_PAGE);
+  }, [cards.list, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, filter]);
 
   if (isLoading) {
     return (
@@ -208,8 +221,9 @@ export default function SubjectsPage() {
           <p className="text-xs text-slate-400 mt-1">Try clearing your search query or changing filters.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {cards.list.map((subject) => {
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {paginatedList.map((subject) => {
             return (
               <Link
                 to={`/student/subject-offering/${subject.id}`}
@@ -301,7 +315,44 @@ export default function SubjectsPage() {
             );
           })}
         </div>
-      )}
+
+        {/* Pagination Controls */}
+        {totalPages > 1 && (
+          <div className="rounded-xl border border-slate-200/80 bg-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 shadow-xs">
+            <span>
+              Showing <strong className="text-slate-800">{(page - 1) * SUBJECTS_PER_PAGE + 1}</strong> to{" "}
+              <strong className="text-slate-800">
+                {Math.min(page * SUBJECTS_PER_PAGE, cards.list.length)}
+              </strong>{" "}
+              of <strong className="text-slate-800">{cards.list.length}</strong> subjects
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+              >
+                <ChevronLeft size={14} />
+                Prev
+              </button>
+              <span className="px-2 font-bold text-slate-700">
+                {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+              >
+                Next
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    )}
     </div>
   );
 }

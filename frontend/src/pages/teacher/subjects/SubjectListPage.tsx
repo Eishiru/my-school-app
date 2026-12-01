@@ -11,6 +11,8 @@ import {
   MoreVertical,
   FileCheck2,
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import {
@@ -119,6 +121,18 @@ export default function SubjectListPage() {
     });
   }, [offerings, q, sort]);
 
+  const [page, setPage] = useState(1);
+  const OFFERINGS_PER_PAGE = 6;
+  const totalPages = Math.max(1, Math.ceil(filteredAndSorted.length / OFFERINGS_PER_PAGE));
+  const paginatedOfferings = useMemo(() => {
+    const start = (page - 1) * OFFERINGS_PER_PAGE;
+    return filteredAndSorted.slice(start, start + OFFERINGS_PER_PAGE);
+  }, [filteredAndSorted, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [q, sort]);
+
   if (isLoading) {
     return (
       <div className="p-8 text-center text-xs text-slate-400">
@@ -220,8 +234,9 @@ export default function SubjectListPage() {
           No subject offerings match <span className="font-semibold text-slate-700">“{q.trim()}”</span>.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredAndSorted.map((o) => {
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {paginatedOfferings.map((o) => {
             const avg = typeof o.average === "number" ? o.average : null;
             const isDeleting = deleteSubject.isPending && deleteSubject.variables === o.id;
 
@@ -388,7 +403,44 @@ export default function SubjectListPage() {
             );
           })}
         </div>
-      )}
+
+        {/* Pagination Controls */}
+        {totalPages > 1 && (
+          <div className="rounded-xl border border-slate-200/80 bg-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 shadow-xs">
+            <span>
+              Showing <strong className="text-slate-800">{(page - 1) * OFFERINGS_PER_PAGE + 1}</strong> to{" "}
+              <strong className="text-slate-800">
+                {Math.min(page * OFFERINGS_PER_PAGE, filteredAndSorted.length)}
+              </strong>{" "}
+              of <strong className="text-slate-800">{filteredAndSorted.length}</strong> subject offerings
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+              >
+                <ChevronLeft size={14} />
+                Prev
+              </button>
+              <span className="px-2 font-bold text-slate-700">
+                {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+              >
+                Next
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    )}
     </div>
   );
 }

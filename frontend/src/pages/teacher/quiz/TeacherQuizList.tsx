@@ -21,6 +21,8 @@ import {
   Copy,
   Clock,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import {
@@ -408,6 +410,18 @@ export default function TeacherQuizList() {
     });
   }, [quizzes, query, sort]);
 
+  const [page, setPage] = useState(1);
+  const QUIZZES_PER_PAGE = 5;
+  const totalPages = Math.max(1, Math.ceil(visibleQuizzes.length / QUIZZES_PER_PAGE));
+  const paginatedQuizzes = useMemo(() => {
+    const start = (page - 1) * QUIZZES_PER_PAGE;
+    return visibleQuizzes.slice(start, start + QUIZZES_PER_PAGE);
+  }, [visibleQuizzes, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, selectedSubject, sort]);
+
   if (isLoading) {
     return (
       <div className="space-y-6">
@@ -678,7 +692,7 @@ export default function TeacherQuizList() {
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {visibleQuizzes.map((quiz, index) => {
+            {paginatedQuizzes.map((quiz, index) => {
               const isDeleting =
                 deleteQuiz.isPending && deleteQuiz.variables === quiz.id;
 
@@ -729,7 +743,7 @@ export default function TeacherQuizList() {
                         quiz={quiz}
                         deleting={isDeleting}
                         isOpen={openMenuId === quiz.id}
-                        isBottom={index >= visibleQuizzes.length - 2 && visibleQuizzes.length > 2}
+                        isBottom={index >= paginatedQuizzes.length - 2 && paginatedQuizzes.length > 2}
                         onToggle={() =>
                           setOpenMenuId(openMenuId === quiz.id ? null : quiz.id)
                         }
@@ -749,20 +763,40 @@ export default function TeacherQuizList() {
           </div>
         )}
 
-        <div className="rounded-b-xl border-t border-slate-100 bg-slate-50/50 px-5 py-3 flex flex-wrap items-center justify-between text-xs text-slate-500">
-          <span>{visibleQuizzes.length} of {quizzes.length} activities shown</span>
+        <div className="rounded-b-xl border-t border-slate-100 bg-slate-50/50 px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
           <span>
-            Sorted by:{" "}
-            <strong className="font-semibold text-slate-700">
-              {sort === "status"
-                ? "Status"
-                : sort === "title"
-                ? "Title"
-                : sort === "subject"
-                ? "Subject"
-                : "Open Time"}
-            </strong>
+            Showing <strong className="text-slate-800">{(page - 1) * QUIZZES_PER_PAGE + 1}</strong> to{" "}
+            <strong className="text-slate-800">
+              {Math.min(page * QUIZZES_PER_PAGE, visibleQuizzes.length)}
+            </strong>{" "}
+            of <strong className="text-slate-800">{visibleQuizzes.length}</strong> activities
           </span>
+
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+              >
+                <ChevronLeft size={14} />
+                Prev
+              </button>
+              <span className="px-2 font-bold text-slate-700">
+                {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-100 disabled:opacity-40 transition-colors"
+              >
+                Next
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

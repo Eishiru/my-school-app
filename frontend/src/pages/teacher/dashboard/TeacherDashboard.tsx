@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BookOpen,
@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 
 import { useTeacherPendingGrading, useTeacherSubjects } from '../../../hooks/useTeacherSubjects';
-import { useActiveAcademicTerm } from '../../../hooks/useAdminData';
 
 export default function TeacherDashboard() {
   const {
@@ -28,7 +27,6 @@ export default function TeacherDashboard() {
   } = useTeacherSubjects();
 
   const { data: pendingGradingTasks = [] } = useTeacherPendingGrading();
-  const { data: activeTerm } = useActiveAcademicTerm();
 
   const { totalClasses, totalStudents, totalPendingTasks, overallAvg } = useMemo(() => {
     const totalClasses = subjects.length;

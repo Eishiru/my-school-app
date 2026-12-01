@@ -8,5 +8,6 @@ export function useSubjectOfferingForecasts(
     queryKey: ["teacher", "subject-offering-forecasts", subjectOfferingId],
     queryFn: () => getSubjectOfferingForecasts(subjectOfferingId!),
     enabled: !!subjectOfferingId,
+    staleTime: 5 * 60 * 1000,
   });
 }
